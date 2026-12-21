@@ -90,6 +90,70 @@ export default function DashboardPage() {
     },
   ];
 
+  // 12 Common Features
+  const dashboardFeatures = [
+    {
+      title: "Email Campaign Builder",
+      description: "Create and manage email marketing campaigns.",
+      icon: "✉️",
+    },
+    {
+      title: "Email Templates",
+      description: "Create professional emails using templates.",
+      icon: "📄",
+    },
+    {
+      title: "Email Scheduling",
+      description: "Schedule emails for your preferred time.",
+      icon: "🕒",
+    },
+    {
+      title: "Email Testing",
+      description: "Test your emails before sending campaigns.",
+      icon: "🧪",
+    },
+    {
+      title: "LinkedIn Campaign Builder",
+      description: "Create and organize LinkedIn outreach campaigns.",
+      icon: "💼",
+    },
+    {
+      title: "Connection Workflows",
+      description: "Organize your LinkedIn connection workflows.",
+      icon: "🔗",
+    },
+    {
+      title: "Profile Visits",
+      description: "Manage LinkedIn profile visit activities.",
+      icon: "👤",
+    },
+    {
+      title: "Acceptance-Aware Messaging",
+      description: "Manage messages based on connection acceptance.",
+      icon: "💬",
+    },
+    {
+      title: "Follow-up Messaging",
+      description: "Organize follow-up messages for prospects.",
+      icon: "📨",
+    },
+    {
+      title: "Inbox & Reply Tracking",
+      description: "Track inbox messages and replies.",
+      icon: "📥",
+    },
+    {
+      title: "Campaign Analytics",
+      description: "Review campaign performance and results.",
+      icon: "📊",
+    },
+    {
+      title: "Daily Activity Controls",
+      description: "Manage daily campaign activity limits.",
+      icon: "⚙️",
+    },
+  ];
+
   return (
     <div className="min-h-screen bg-slate-50 md:flex">
 
@@ -108,7 +172,6 @@ export default function DashboardPage() {
         </p>
 
         <nav className="space-y-2">
-
           {menuItems.map((item) => (
             <Link
               key={item.name}
@@ -123,11 +186,9 @@ export default function DashboardPage() {
               {item.name}
             </Link>
           ))}
-
         </nav>
 
         <div className="mt-8 border-t border-slate-100 pt-6">
-
           <button
             onClick={handleSignOut}
             disabled={signingOut}
@@ -135,7 +196,6 @@ export default function DashboardPage() {
           >
             {signingOut ? "Signing Out..." : "↪ Sign Out"}
           </button>
-
         </div>
 
       </aside>
@@ -219,7 +279,6 @@ export default function DashboardPage() {
               >
 
                 <div className="mb-5 flex items-center justify-between">
-
                   <p className="text-sm font-medium text-slate-500">
                     {stat.title}
                   </p>
@@ -227,7 +286,6 @@ export default function DashboardPage() {
                   <span className="text-2xl">
                     {stat.icon}
                   </span>
-
                 </div>
 
                 <h3 className="text-3xl font-bold text-slate-900">
@@ -236,6 +294,54 @@ export default function DashboardPage() {
 
                 <p className="mt-2 text-xs text-slate-400">
                   {stat.description}
+                </p>
+
+              </div>
+            ))}
+
+          </div>
+
+        </section>
+
+        {/* 12 Common Features */}
+        <section className="mb-10">
+
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-slate-900">
+              All Rankvoy Features
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Explore the 12 common features available in Rankvoy.
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+
+            {dashboardFeatures.map((feature, index) => (
+              <div
+                key={feature.title}
+                className="group rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg"
+              >
+
+                <div className="mb-4 flex items-center justify-between">
+
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-2xl transition group-hover:bg-indigo-100">
+                    {feature.icon}
+                  </div>
+
+                  <span className="text-sm font-semibold text-slate-300">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+
+                </div>
+
+                <h3 className="text-base font-bold text-slate-800">
+                  {feature.title}
+                </h3>
+
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  {feature.description}
                 </p>
 
               </div>
@@ -267,7 +373,6 @@ export default function DashboardPage() {
               <p className="mt-2 text-sm text-slate-500">
                 Explore website optimization and ranking features.
               </p>
-
             </Link>
 
             <Link
@@ -283,7 +388,6 @@ export default function DashboardPage() {
               <p className="mt-2 text-sm text-slate-500">
                 Explore email campaign and automation features.
               </p>
-
             </Link>
 
             <Link
@@ -299,7 +403,6 @@ export default function DashboardPage() {
               <p className="mt-2 text-sm text-slate-500">
                 View available Rankvoy subscription plans.
               </p>
-
             </Link>
 
           </div>
