@@ -19,7 +19,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
 
-  // Check logged-in user
+  // Firebase Authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
@@ -34,7 +34,7 @@ export default function DashboardPage() {
     return () => unsubscribe();
   }, [router]);
 
-  // Sign Out Function
+  // Sign Out
   async function handleSignOut() {
     setSigningOut(true);
 
@@ -57,12 +57,107 @@ export default function DashboardPage() {
     );
   }
 
-  const menuItems = [
-    { name: "Overview", href: "/dashboard", icon: "⌂" },
-    { name: "Features", href: "/features", icon: "✦" },
-    { name: "Pricing", href: "/pricing", icon: "＄" },
+  // Sidebar Navigation
+  const menuGroups = [
+    {
+      title: "WORKSPACE",
+      items: [
+        {
+          name: "Overview",
+          href: "/dashboard",
+          icon: "⌂",
+          active: true,
+        },
+        {
+          name: "All Features",
+          href: "#features",
+          icon: "✦",
+        },
+      ],
+    },
+    {
+      title: "EMAIL MARKETING",
+      items: [
+        {
+          name: "Campaigns",
+          href: "#features",
+          icon: "✉️",
+        },
+        {
+          name: "Email Templates",
+          href: "#features",
+          icon: "📄",
+        },
+        {
+          name: "Email Scheduling",
+          href: "#features",
+          icon: "🕒",
+        },
+        {
+          name: "Email Testing",
+          href: "#features",
+          icon: "🧪",
+        },
+      ],
+    },
+    {
+      title: "LINKEDIN",
+      items: [
+        {
+          name: "LinkedIn Campaigns",
+          href: "#features",
+          icon: "💼",
+        },
+        {
+          name: "Connection Workflows",
+          href: "#features",
+          icon: "🔗",
+        },
+        {
+          name: "Profile Visits",
+          href: "#features",
+          icon: "👤",
+        },
+        {
+          name: "Follow-up Messaging",
+          href: "#features",
+          icon: "📨",
+        },
+        {
+          name: "Inbox & Replies",
+          href: "#features",
+          icon: "📥",
+        },
+      ],
+    },
+    {
+      title: "ACCOUNT",
+      items: [
+        {
+          name: "Account Settings",
+          href: "#account-info",
+          icon: "⚙️",
+        },
+        {
+          name: "Billing",
+          href: "#billing",
+          icon: "💳",
+        },
+        {
+          name: "Usage & Quota",
+          href: "#workspace-statistics",
+          icon: "📊",
+        },
+        {
+          name: "Pricing Plans",
+          href: "#pricing-plans",
+          icon: "＄",
+        },
+      ],
+    },
   ];
 
+  // Dashboard Statistics
   const stats = [
     {
       title: "Websites",
@@ -90,7 +185,7 @@ export default function DashboardPage() {
     },
   ];
 
-  // 12 Common Features
+  // Dashboard Features
   const dashboardFeatures = [
     {
       title: "Email Campaign Builder",
@@ -157,8 +252,8 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-slate-50 md:flex">
 
-      {/* Sidebar */}
-      <aside className="w-full border-b border-slate-200 bg-white p-6 md:min-h-screen md:w-64 md:border-b-0 md:border-r">
+      {/* SIDEBAR */}
+      <aside className="w-full shrink-0 border-b border-slate-200 bg-white p-5 md:sticky md:top-0 md:h-screen md:w-72 md:overflow-y-auto md:border-b-0 md:border-r md:p-6">
 
         <Link
           href="/"
@@ -167,32 +262,47 @@ export default function DashboardPage() {
           Rankvoy
         </Link>
 
-        <p className="mb-8 mt-2 text-xs text-slate-400">
+        <p className="mb-6 mt-2 text-xs tracking-wide text-slate-400">
           YOUR WORKSPACE
         </p>
 
-        <nav className="space-y-2">
-          {menuItems.map((item) => (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition ${
-                item.name === "Overview"
-                  ? "bg-indigo-50 text-indigo-600"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              <span>{item.icon}</span>
-              {item.name}
-            </Link>
+        <nav className="space-y-6">
+          {menuGroups.map((group) => (
+            <div key={group.title}>
+
+              <p className="mb-2 px-3 text-[10px] font-bold tracking-widest text-slate-400">
+                {group.title}
+              </p>
+
+              <div className="space-y-1">
+                {group.items.map((item) => (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                      item.active
+                        ? "bg-indigo-50 text-indigo-600"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-indigo-600"
+                    }`}
+                  >
+                    <span className="flex w-6 justify-center text-base">
+                      {item.icon}
+                    </span>
+
+                    <span>{item.name}</span>
+                  </Link>
+                ))}
+              </div>
+
+            </div>
           ))}
         </nav>
 
-        <div className="mt-8 border-t border-slate-100 pt-6">
+        <div className="mt-7 border-t border-slate-100 pt-5">
           <button
             onClick={handleSignOut}
             disabled={signingOut}
-            className="w-full rounded-lg px-4 py-3 text-left text-sm font-semibold text-red-500 transition hover:bg-red-50 disabled:opacity-50"
+            className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-red-500 transition hover:bg-red-50 disabled:opacity-50"
           >
             {signingOut ? "Signing Out..." : "↪ Sign Out"}
           </button>
@@ -200,10 +310,10 @@ export default function DashboardPage() {
 
       </aside>
 
-      {/* Main Content */}
+      {/* MAIN CONTENT */}
       <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10">
 
-        {/* Header */}
+        {/* HEADER */}
         <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
 
           <div>
@@ -235,10 +345,9 @@ export default function DashboardPage() {
             </div>
 
           </div>
-
         </header>
 
-        {/* Welcome Section */}
+        {/* WELCOME SECTION */}
         <section className="mb-8 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 p-7 text-white sm:p-9">
 
           <p className="text-sm font-medium text-indigo-100">
@@ -255,7 +364,7 @@ export default function DashboardPage() {
           </p>
 
           <Link
-            href="/features"
+            href="#features"
             className="mt-6 inline-block rounded-lg bg-white px-5 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50"
           >
             Explore Rankvoy Features
@@ -263,8 +372,11 @@ export default function DashboardPage() {
 
         </section>
 
-        {/* Statistics */}
-        <section className="mb-10">
+        {/* WORKSPACE STATISTICS */}
+        <section
+          id="workspace-statistics"
+          className="mb-10 scroll-mt-6"
+        >
 
           <h2 className="mb-5 text-xl font-bold text-slate-900">
             Workspace Statistics
@@ -300,11 +412,13 @@ export default function DashboardPage() {
             ))}
 
           </div>
-
         </section>
 
-        {/* 12 Common Features */}
-        <section className="mb-10">
+        {/* ALL FEATURES */}
+        <section
+          id="features"
+          className="mb-10 scroll-mt-6"
+        >
 
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">
@@ -348,10 +462,9 @@ export default function DashboardPage() {
             ))}
 
           </div>
-
         </section>
 
-        {/* Quick Actions */}
+        {/* QUICK ACTIONS */}
         <section className="mb-10">
 
           <h2 className="mb-5 text-xl font-bold text-slate-900">
@@ -376,7 +489,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/features"
+              href="#features"
               className="rounded-xl border border-slate-200 bg-white p-6 transition hover:border-indigo-300 hover:shadow-md"
             >
               <span className="text-2xl">✉️</span>
@@ -391,7 +504,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/pricing"
+              href="#pricing-plans"
               className="rounded-xl border border-slate-200 bg-white p-6 transition hover:border-indigo-300 hover:shadow-md"
             >
               <span className="text-2xl">⭐</span>
@@ -406,11 +519,104 @@ export default function DashboardPage() {
             </Link>
 
           </div>
-
         </section>
 
-        {/* Account Information */}
-        <section className="rounded-xl border border-slate-200 bg-white p-6">
+        {/* BILLING SECTION */}
+        <section
+          id="billing"
+          className="mb-8 scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6"
+        >
+
+          <h2 className="text-xl font-bold text-slate-900">
+            Billing Information
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Manage your Rankvoy billing information.
+          </p>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+
+            <div className="rounded-lg bg-slate-50 p-5">
+              <p className="text-sm text-slate-500">
+                Current Plan
+              </p>
+
+              <h3 className="mt-2 text-lg font-bold text-slate-800">
+                Free Plan
+              </h3>
+            </div>
+
+            <div className="rounded-lg bg-slate-50 p-5">
+              <p className="text-sm text-slate-500">
+                Payment Method
+              </p>
+
+              <h3 className="mt-2 text-lg font-bold text-slate-800">
+                Not Added
+              </h3>
+            </div>
+
+          </div>
+
+          <div className="mt-5 rounded-lg border border-slate-100 p-5">
+
+            <h3 className="font-semibold text-slate-800">
+              Billing History
+            </h3>
+
+            <p className="mt-2 text-sm text-slate-500">
+              No billing history available.
+            </p>
+
+          </div>
+        </section>
+
+        {/* PRICING PLANS SECTION */}
+        <section
+          id="pricing-plans"
+          className="mb-8 scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6"
+        >
+
+          <h2 className="text-xl font-bold text-slate-900">
+            Pricing Plans
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Explore the available Rankvoy subscription plans.
+          </p>
+
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+
+            {["Basic", "Standard", "Premium"].map((plan) => (
+              <div
+                key={plan}
+                className="rounded-xl border border-slate-200 p-5 transition hover:border-indigo-300 hover:shadow-md"
+              >
+
+                <h3 className="text-lg font-bold text-slate-800">
+                  {plan}
+                </h3>
+
+                <p className="mt-3 text-sm text-slate-500">
+                  Explore features and benefits included in this plan.
+                </p>
+
+                <p className="mt-5 text-sm font-medium text-indigo-600">
+                  View plan details
+                </p>
+
+              </div>
+            ))}
+
+          </div>
+        </section>
+
+        {/* ACCOUNT INFORMATION */}
+        <section
+          id="account-info"
+          className="scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6"
+        >
 
           <h2 className="mb-5 text-lg font-bold text-slate-900">
             Account Information
@@ -419,32 +625,39 @@ export default function DashboardPage() {
           <div className="space-y-4 text-sm">
 
             <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-4">
-              <span className="text-slate-500">Name</span>
+              <span className="text-slate-500">
+                Name
+              </span>
+
               <span className="font-medium text-slate-800">
                 {user.displayName || "Not provided"}
               </span>
             </div>
 
             <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-4">
-              <span className="text-slate-500">Email</span>
+              <span className="text-slate-500">
+                Email
+              </span>
+
               <span className="font-medium text-slate-800">
                 {user.email}
               </span>
             </div>
 
             <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-slate-500">Authentication</span>
+              <span className="text-slate-500">
+                Authentication
+              </span>
+
               <span className="font-medium text-indigo-600">
                 Firebase Authentication
               </span>
             </div>
 
           </div>
-
         </section>
 
       </main>
-
     </div>
   );
 }
