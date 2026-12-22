@@ -4,12 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
-import {
-  onAuthStateChanged,
-  signOut,
-} from "firebase/auth";
-
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 
 export default function DashboardPage() {
@@ -19,7 +14,6 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
 
-  // Firebase Authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
@@ -34,7 +28,6 @@ export default function DashboardPage() {
     return () => unsubscribe();
   }, [router]);
 
-  // Sign Out
   async function handleSignOut() {
     setSigningOut(true);
 
@@ -42,6 +35,7 @@ export default function DashboardPage() {
       await signOut(auth);
       router.replace("/sign-in");
     } catch (error) {
+      console.error(error);
       alert("Sign out failed. Please try again.");
       setSigningOut(false);
     }
@@ -57,45 +51,35 @@ export default function DashboardPage() {
     );
   }
 
-  // Sidebar Navigation
   const menuGroups = [
     {
       title: "WORKSPACE",
       items: [
-        {
-          name: "Overview",
-          href: "/dashboard",
-          icon: "⌂",
-          active: true,
-        },
-        {
-          name: "All Features",
-          href: "#features",
-          icon: "✦",
-        },
+        { name: "Overview", href: "/dashboard", icon: "⌂" },
+        { name: "All Features", href: "#features", icon: "✦" },
       ],
     },
     {
       title: "EMAIL MARKETING",
       items: [
         {
-          name: "Campaigns",
-          href: "#features",
+          name: "Email Campaign Builder",
+          href: "/dashboard/campaigns",
           icon: "✉️",
         },
         {
           name: "Email Templates",
-          href: "#features",
+          href: "/dashboard/templates",
           icon: "📄",
         },
         {
           name: "Email Scheduling",
-          href: "#features",
+          href: "/dashboard/scheduling",
           icon: "🕒",
         },
         {
           name: "Email Testing",
-          href: "#features",
+          href: "/dashboard/email-testing",
           icon: "🧪",
         },
       ],
@@ -104,29 +88,44 @@ export default function DashboardPage() {
       title: "LINKEDIN",
       items: [
         {
-          name: "LinkedIn Campaigns",
-          href: "#features",
+          name: "LinkedIn Campaign Builder",
+          href: "/dashboard/linkedin-campaigns",
           icon: "💼",
         },
         {
           name: "Connection Workflows",
-          href: "#features",
+          href: "/dashboard/connection-workflows",
           icon: "🔗",
         },
         {
           name: "Profile Visits",
-          href: "#features",
+          href: "/dashboard/profile-visits",
           icon: "👤",
         },
         {
+          name: "Acceptance-Aware Messaging",
+          href: "/dashboard/acceptance-messaging",
+          icon: "💬",
+        },
+        {
           name: "Follow-up Messaging",
-          href: "#features",
+          href: "/dashboard/follow-up-messaging",
           icon: "📨",
         },
         {
-          name: "Inbox & Replies",
-          href: "#features",
+          name: "Inbox & Reply Tracking",
+          href: "/dashboard/inbox-tracking",
           icon: "📥",
+        },
+        {
+          name: "Campaign Analytics",
+          href: "/dashboard/campaign-analytics",
+          icon: "📊",
+        },
+        {
+          name: "Daily Activity Controls",
+          href: "/dashboard/daily-activity-controls",
+          icon: "⚙️",
         },
       ],
     },
@@ -157,7 +156,6 @@ export default function DashboardPage() {
     },
   ];
 
-  // Dashboard Statistics
   const stats = [
     {
       title: "Websites",
@@ -185,67 +183,78 @@ export default function DashboardPage() {
     },
   ];
 
-  // Dashboard Features
   const dashboardFeatures = [
     {
       title: "Email Campaign Builder",
       description: "Create and manage email marketing campaigns.",
       icon: "✉️",
+      href: "/dashboard/campaigns",
     },
     {
       title: "Email Templates",
       description: "Create professional emails using templates.",
       icon: "📄",
+      href: "/dashboard/templates",
     },
     {
       title: "Email Scheduling",
-      description: "Schedule emails for your preferred time.",
+      description: "Manage your email scheduling records.",
       icon: "🕒",
+      href: "/dashboard/scheduling",
     },
     {
       title: "Email Testing",
       description: "Test your emails before sending campaigns.",
       icon: "🧪",
+      href: "/dashboard/email-testing",
     },
     {
       title: "LinkedIn Campaign Builder",
-      description: "Create and organize LinkedIn outreach campaigns.",
+      description: "Create and organize LinkedIn campaigns.",
       icon: "💼",
+      href: "/dashboard/linkedin-campaigns",
     },
     {
       title: "Connection Workflows",
-      description: "Organize your LinkedIn connection workflows.",
+      description: "Organize your connection workflows.",
       icon: "🔗",
+      href: "/dashboard/connection-workflows",
     },
     {
       title: "Profile Visits",
-      description: "Manage LinkedIn profile visit activities.",
+      description: "Manage LinkedIn profile visit records.",
       icon: "👤",
+      href: "/dashboard/profile-visits",
     },
     {
       title: "Acceptance-Aware Messaging",
       description: "Manage messages based on connection acceptance.",
       icon: "💬",
+      href: "/dashboard/acceptance-messaging",
     },
     {
       title: "Follow-up Messaging",
       description: "Organize follow-up messages for prospects.",
       icon: "📨",
+      href: "/dashboard/follow-up-messaging",
     },
     {
       title: "Inbox & Reply Tracking",
       description: "Track inbox messages and replies.",
       icon: "📥",
+      href: "/dashboard/inbox-tracking",
     },
     {
       title: "Campaign Analytics",
-      description: "Review campaign performance and results.",
+      description: "Review campaign performance and records.",
       icon: "📊",
+      href: "/dashboard/campaign-analytics",
     },
     {
       title: "Daily Activity Controls",
       description: "Manage daily campaign activity limits.",
       icon: "⚙️",
+      href: "/dashboard/daily-activity-controls",
     },
   ];
 
@@ -269,7 +278,6 @@ export default function DashboardPage() {
         <nav className="space-y-6">
           {menuGroups.map((group) => (
             <div key={group.title}>
-
               <p className="mb-2 px-3 text-[10px] font-bold tracking-widest text-slate-400">
                 {group.title}
               </p>
@@ -280,7 +288,7 @@ export default function DashboardPage() {
                     key={item.name}
                     href={item.href}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                      item.active
+                      item.name === "Overview"
                         ? "bg-indigo-50 text-indigo-600"
                         : "text-slate-600 hover:bg-slate-50 hover:text-indigo-600"
                     }`}
@@ -288,12 +296,10 @@ export default function DashboardPage() {
                     <span className="flex w-6 justify-center text-base">
                       {item.icon}
                     </span>
-
                     <span>{item.name}</span>
                   </Link>
                 ))}
               </div>
-
             </div>
           ))}
         </nav>
@@ -307,7 +313,6 @@ export default function DashboardPage() {
             {signingOut ? "Signing Out..." : "↪ Sign Out"}
           </button>
         </div>
-
       </aside>
 
       {/* MAIN CONTENT */}
@@ -315,7 +320,6 @@ export default function DashboardPage() {
 
         {/* HEADER */}
         <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
-
           <div>
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
               Dashboard Overview
@@ -327,7 +331,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-600">
               {(user.displayName || user.email || "U")
                 .charAt(0)
@@ -343,13 +346,11 @@ export default function DashboardPage() {
                 {user.email}
               </p>
             </div>
-
           </div>
         </header>
 
         {/* WELCOME SECTION */}
         <section className="mb-8 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 p-7 text-white sm:p-9">
-
           <p className="text-sm font-medium text-indigo-100">
             YOUR RANKVOY WORKSPACE
           </p>
@@ -369,7 +370,6 @@ export default function DashboardPage() {
           >
             Explore Rankvoy Features
           </Link>
-
         </section>
 
         {/* WORKSPACE STATISTICS */}
@@ -377,27 +377,22 @@ export default function DashboardPage() {
           id="workspace-statistics"
           className="mb-10 scroll-mt-6"
         >
-
           <h2 className="mb-5 text-xl font-bold text-slate-900">
             Workspace Statistics
           </h2>
 
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-
             {stats.map((stat) => (
               <div
                 key={stat.title}
                 className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md"
               >
-
                 <div className="mb-5 flex items-center justify-between">
                   <p className="text-sm font-medium text-slate-500">
                     {stat.title}
                   </p>
 
-                  <span className="text-2xl">
-                    {stat.icon}
-                  </span>
+                  <span className="text-2xl">{stat.icon}</span>
                 </div>
 
                 <h3 className="text-3xl font-bold text-slate-900">
@@ -407,39 +402,31 @@ export default function DashboardPage() {
                 <p className="mt-2 text-xs text-slate-400">
                   {stat.description}
                 </p>
-
               </div>
             ))}
-
           </div>
         </section>
 
         {/* ALL FEATURES */}
-        <section
-          id="features"
-          className="mb-10 scroll-mt-6"
-        >
-
+        <section id="features" className="mb-10 scroll-mt-6">
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">
               All Rankvoy Features
             </h2>
 
             <p className="mt-2 text-sm text-slate-500">
-              Explore the 12 common features available in Rankvoy.
+              Explore the 12 features available in Rankvoy.
             </p>
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-
             {dashboardFeatures.map((feature, index) => (
-              <div
+              <Link
+                href={feature.href}
                 key={feature.title}
                 className="group rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg"
               >
-
                 <div className="mb-4 flex items-center justify-between">
-
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-2xl transition group-hover:bg-indigo-100">
                     {feature.icon}
                   </div>
@@ -447,7 +434,6 @@ export default function DashboardPage() {
                   <span className="text-sm font-semibold text-slate-300">
                     {String(index + 1).padStart(2, "0")}
                   </span>
-
                 </div>
 
                 <h3 className="text-base font-bold text-slate-800">
@@ -458,48 +444,42 @@ export default function DashboardPage() {
                   {feature.description}
                 </p>
 
-              </div>
+                <p className="mt-4 text-sm font-semibold text-indigo-600">
+                  Open Feature →
+                </p>
+              </Link>
             ))}
-
           </div>
         </section>
 
         {/* QUICK ACTIONS */}
         <section className="mb-10">
-
           <h2 className="mb-5 text-xl font-bold text-slate-900">
             Quick Actions
           </h2>
 
           <div className="grid gap-5 md:grid-cols-3">
-
             <Link
               href="/features"
               className="rounded-xl border border-slate-200 bg-white p-6 transition hover:border-indigo-300 hover:shadow-md"
             >
               <span className="text-2xl">🔍</span>
-
-              <h3 className="mt-4 font-bold text-slate-800">
-                SEO Tools
-              </h3>
-
+              <h3 className="mt-4 font-bold text-slate-800">SEO Tools</h3>
               <p className="mt-2 text-sm text-slate-500">
                 Explore website optimization and ranking features.
               </p>
             </Link>
 
             <Link
-              href="#features"
+              href="/dashboard/campaigns"
               className="rounded-xl border border-slate-200 bg-white p-6 transition hover:border-indigo-300 hover:shadow-md"
             >
               <span className="text-2xl">✉️</span>
-
               <h3 className="mt-4 font-bold text-slate-800">
                 Email Marketing
               </h3>
-
               <p className="mt-2 text-sm text-slate-500">
-                Explore email campaign and automation features.
+                Open email campaign management.
               </p>
             </Link>
 
@@ -508,16 +488,13 @@ export default function DashboardPage() {
               className="rounded-xl border border-slate-200 bg-white p-6 transition hover:border-indigo-300 hover:shadow-md"
             >
               <span className="text-2xl">⭐</span>
-
               <h3 className="mt-4 font-bold text-slate-800">
                 Manage Plan
               </h3>
-
               <p className="mt-2 text-sm text-slate-500">
                 View available Rankvoy subscription plans.
               </p>
             </Link>
-
           </div>
         </section>
 
@@ -526,7 +503,6 @@ export default function DashboardPage() {
           id="billing"
           className="mb-8 scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6"
         >
-
           <h2 className="text-xl font-bold text-slate-900">
             Billing Information
           </h2>
@@ -536,31 +512,22 @@ export default function DashboardPage() {
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
-
             <div className="rounded-lg bg-slate-50 p-5">
-              <p className="text-sm text-slate-500">
-                Current Plan
-              </p>
-
+              <p className="text-sm text-slate-500">Current Plan</p>
               <h3 className="mt-2 text-lg font-bold text-slate-800">
                 Free Plan
               </h3>
             </div>
 
             <div className="rounded-lg bg-slate-50 p-5">
-              <p className="text-sm text-slate-500">
-                Payment Method
-              </p>
-
+              <p className="text-sm text-slate-500">Payment Method</p>
               <h3 className="mt-2 text-lg font-bold text-slate-800">
                 Not Added
               </h3>
             </div>
-
           </div>
 
           <div className="mt-5 rounded-lg border border-slate-100 p-5">
-
             <h3 className="font-semibold text-slate-800">
               Billing History
             </h3>
@@ -568,16 +535,14 @@ export default function DashboardPage() {
             <p className="mt-2 text-sm text-slate-500">
               No billing history available.
             </p>
-
           </div>
         </section>
 
-        {/* PRICING PLANS SECTION */}
+        {/* PRICING PLANS */}
         <section
           id="pricing-plans"
           className="mb-8 scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6"
         >
-
           <h2 className="text-xl font-bold text-slate-900">
             Pricing Plans
           </h2>
@@ -587,13 +552,11 @@ export default function DashboardPage() {
           </p>
 
           <div className="mt-6 grid gap-5 md:grid-cols-3">
-
             {["Basic", "Standard", "Premium"].map((plan) => (
               <div
                 key={plan}
                 className="rounded-xl border border-slate-200 p-5 transition hover:border-indigo-300 hover:shadow-md"
               >
-
                 <h3 className="text-lg font-bold text-slate-800">
                   {plan}
                 </h3>
@@ -605,10 +568,8 @@ export default function DashboardPage() {
                 <p className="mt-5 text-sm font-medium text-indigo-600">
                   View plan details
                 </p>
-
               </div>
             ))}
-
           </div>
         </section>
 
@@ -617,43 +578,31 @@ export default function DashboardPage() {
           id="account-info"
           className="scroll-mt-6 rounded-xl border border-slate-200 bg-white p-6"
         >
-
           <h2 className="mb-5 text-lg font-bold text-slate-900">
             Account Information
           </h2>
 
           <div className="space-y-4 text-sm">
-
             <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-4">
-              <span className="text-slate-500">
-                Name
-              </span>
-
+              <span className="text-slate-500">Name</span>
               <span className="font-medium text-slate-800">
                 {user.displayName || "Not provided"}
               </span>
             </div>
 
             <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-4">
-              <span className="text-slate-500">
-                Email
-              </span>
-
+              <span className="text-slate-500">Email</span>
               <span className="font-medium text-slate-800">
                 {user.email}
               </span>
             </div>
 
             <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-slate-500">
-                Authentication
-              </span>
-
+              <span className="text-slate-500">Authentication</span>
               <span className="font-medium text-indigo-600">
                 Firebase Authentication
               </span>
             </div>
-
           </div>
         </section>
 
