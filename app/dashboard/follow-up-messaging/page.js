@@ -4,17 +4,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  doc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-} from "firebase/firestore";
 
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/follow-up-messaging";
 
 export default function FollowUpMessagingPage() {
   const router = useRouter();
@@ -34,29 +27,52 @@ export default function FollowUpMessagingPage() {
     status: "Draft",
   });
 
+  // API request with Firebase authentication token
+  const apiRequest = async (currentUser, endpoint = "", options = {}) => {
+    const token = await currentUser.getIdToken();
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Something went wrong.");
+    }
+
+    return data;
+  };
+
+  // Load follow-up messages
+  const loadMessages = async (currentUser) => {
+    const data = await apiRequest(currentUser);
+
+    setMessages(data.messages || []);
+  };
+
+  // Authentication and initial data loading
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
+        setUser(null);
         router.replace("/sign-in");
+        setLoading(false);
         return;
       }
 
       setUser(currentUser);
 
       try {
-        const snapshot = await getDocs(
-          collection(db, "users", currentUser.uid, "followUpMessages")
-        );
-
-        setMessages(
-          snapshot.docs.map((item) => ({
-            id: item.id,
-            ...item.data(),
-          }))
-        );
+        await loadMessages(currentUser);
       } catch (error) {
-        console.error(error);
-        setMessage("Could not load follow-up messages.");
+        console.error("Load messages error:", error);
+        setMessage(error.message || "Could not load follow-up messages.");
       } finally {
         setLoading(false);
       }
@@ -66,7 +82,10 @@ export default function FollowUpMessagingPage() {
   }, [router]);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const resetForm = () => {
@@ -77,9 +96,11 @@ export default function FollowUpMessagingPage() {
       followUpDate: "",
       status: "Draft",
     });
+
     setEditingId(null);
   };
 
+  // Create or update follow-up
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -89,50 +110,33 @@ export default function FollowUpMessagingPage() {
     setMessage("");
 
     try {
-      const messageData = {
-        ...form,
-        updatedAt: serverTimestamp(),
-      };
-
       if (editingId) {
-        await updateDoc(
-          doc(db, "users", user.uid, "followUpMessages", editingId),
-          messageData
-        );
+        await apiRequest(user, `/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(form),
+        });
 
         setMessage("Follow-up message updated successfully!");
       } else {
-        await addDoc(
-          collection(db, "users", user.uid, "followUpMessages"),
-          {
-            ...messageData,
-            createdAt: serverTimestamp(),
-          }
-        );
+        await apiRequest(user, "", {
+          method: "POST",
+          body: JSON.stringify(form),
+        });
 
         setMessage("Follow-up message saved successfully!");
       }
 
-      const snapshot = await getDocs(
-        collection(db, "users", user.uid, "followUpMessages")
-      );
-
-      setMessages(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
-      );
-
+      await loadMessages(user);
       resetForm();
     } catch (error) {
-      console.error(error);
-      setMessage("Something went wrong. Please try again.");
+      console.error("Save follow-up error:", error);
+      setMessage(error.message || "Something went wrong. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
+  // Edit follow-up
   const handleEdit = (item) => {
     setForm({
       name: item.name || "",
@@ -144,9 +148,14 @@ export default function FollowUpMessagingPage() {
 
     setEditingId(item.id);
     setMessage("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
+  // Delete follow-up
   const handleDelete = async (id) => {
     if (!user) return;
 
@@ -157,20 +166,22 @@ export default function FollowUpMessagingPage() {
     if (!confirmed) return;
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "followUpMessages", id)
-      );
+      await apiRequest(user, `/${id}`, {
+        method: "DELETE",
+      });
 
       setMessages((previous) =>
         previous.filter((item) => item.id !== id)
       );
 
-      if (editingId === id) resetForm();
+      if (editingId === id) {
+        resetForm();
+      }
 
       setMessage("Follow-up message deleted successfully!");
     } catch (error) {
-      console.error(error);
-      setMessage("Could not delete follow-up message.");
+      console.error("Delete follow-up error:", error);
+      setMessage(error.message || "Could not delete follow-up message.");
     }
   };
 
@@ -190,6 +201,7 @@ export default function FollowUpMessagingPage() {
           <h1 className="text-3xl font-bold text-gray-900">
             Follow-up Messaging
           </h1>
+
           <p className="text-gray-600 mt-2">
             Create and manage follow-up message records.
           </p>
@@ -206,6 +218,7 @@ export default function FollowUpMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Contact Name
               </label>
+
               <input
                 name="name"
                 value={form.name}
@@ -220,6 +233,7 @@ export default function FollowUpMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 LinkedIn Profile URL
               </label>
+
               <input
                 type="url"
                 name="profileUrl"
@@ -235,6 +249,7 @@ export default function FollowUpMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Follow-up Message
               </label>
+
               <textarea
                 name="followUpMessage"
                 value={form.followUpMessage}
@@ -250,6 +265,7 @@ export default function FollowUpMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Follow-up Date
               </label>
+
               <input
                 type="date"
                 name="followUpDate"
@@ -264,6 +280,7 @@ export default function FollowUpMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Message Status
               </label>
+
               <select
                 name="status"
                 value={form.status}
@@ -303,7 +320,9 @@ export default function FollowUpMessagingPage() {
           </form>
 
           {message && (
-            <p className="mt-4 text-sm text-indigo-700">{message}</p>
+            <p className="mt-4 text-sm text-indigo-700">
+              {message}
+            </p>
           )}
         </section>
 
@@ -351,6 +370,7 @@ export default function FollowUpMessagingPage() {
 
                   <div className="mt-3">
                     <p className="text-sm font-medium">Message:</p>
+
                     <p className="text-sm text-gray-600 whitespace-pre-wrap mt-1">
                       {item.followUpMessage}
                     </p>

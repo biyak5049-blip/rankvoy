@@ -4,17 +4,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  doc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-} from "firebase/firestore";
 
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/profile-visits";
 
 export default function ProfileVisitsPage() {
   const router = useRouter();
@@ -34,6 +27,30 @@ export default function ProfileVisitsPage() {
     notes: "",
   });
 
+  const getHeaders = async (currentUser) => {
+    const token = await currentUser.getIdToken();
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  const loadVisits = async (currentUser) => {
+    const response = await fetch(API_URL, {
+      method: "GET",
+      headers: await getHeaders(currentUser),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Could not load profile visits.");
+    }
+
+    setVisits(result.visits || []);
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
@@ -44,19 +61,10 @@ export default function ProfileVisitsPage() {
       setUser(currentUser);
 
       try {
-        const snapshot = await getDocs(
-          collection(db, "users", currentUser.uid, "profileVisits")
-        );
-
-        setVisits(
-          snapshot.docs.map((item) => ({
-            id: item.id,
-            ...item.data(),
-          }))
-        );
+        await loadVisits(currentUser);
       } catch (error) {
         console.error(error);
-        setMessage("Could not load profile visits.");
+        setMessage(error.message);
       } finally {
         setLoading(false);
       }
@@ -66,7 +74,10 @@ export default function ProfileVisitsPage() {
   }, [router]);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const resetForm = () => {
@@ -77,6 +88,7 @@ export default function ProfileVisitsPage() {
       status: "Pending",
       notes: "",
     });
+
     setEditingId(null);
   };
 
@@ -89,45 +101,33 @@ export default function ProfileVisitsPage() {
     setMessage("");
 
     try {
-      const visitData = {
-        ...form,
-        updatedAt: serverTimestamp(),
-      };
-
-      if (editingId) {
-        await updateDoc(
-          doc(db, "users", user.uid, "profileVisits", editingId),
-          visitData
-        );
-
-        setMessage("Profile visit updated successfully!");
-      } else {
-        await addDoc(
-          collection(db, "users", user.uid, "profileVisits"),
-          {
-            ...visitData,
-            createdAt: serverTimestamp(),
-          }
-        );
-
-        setMessage("Profile visit saved successfully!");
-      }
-
-      const snapshot = await getDocs(
-        collection(db, "users", user.uid, "profileVisits")
+      const response = await fetch(
+        editingId ? `${API_URL}/${editingId}` : API_URL,
+        {
+          method: editingId ? "PUT" : "POST",
+          headers: await getHeaders(user),
+          body: JSON.stringify(form),
+        }
       );
 
-      setVisits(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to save profile visit.");
+      }
+
+      await loadVisits(user);
+
+      setMessage(
+        editingId
+          ? "Profile visit updated successfully!"
+          : "Profile visit saved successfully!"
       );
 
       resetForm();
     } catch (error) {
       console.error(error);
-      setMessage("Something went wrong. Please try again.");
+      setMessage(error.message || "Something went wrong. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -144,7 +144,11 @@ export default function ProfileVisitsPage() {
 
     setEditingId(visit.id);
     setMessage("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   const handleDelete = async (id) => {
@@ -157,20 +161,29 @@ export default function ProfileVisitsPage() {
     if (!confirmed) return;
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "profileVisits", id)
-      );
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+        headers: await getHeaders(user),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Could not delete profile visit.");
+      }
 
       setVisits((previous) =>
         previous.filter((visit) => visit.id !== id)
       );
 
-      if (editingId === id) resetForm();
+      if (editingId === id) {
+        resetForm();
+      }
 
       setMessage("Profile visit deleted successfully!");
     } catch (error) {
       console.error(error);
-      setMessage("Could not delete profile visit.");
+      setMessage(error.message || "Could not delete profile visit.");
     }
   };
 

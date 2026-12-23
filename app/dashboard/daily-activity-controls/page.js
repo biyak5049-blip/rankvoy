@@ -1,18 +1,12 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-} from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/daily-activity-controls";
 
 export default function DailyActivityControlsPage() {
   const router = useRouter();
@@ -32,12 +26,43 @@ export default function DailyActivityControlsPage() {
 
   const [form, setForm] = useState(initialForm);
 
+  const getHeaders = async (currentUser) => {
+    const token = await currentUser.getIdToken();
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  const loadActivities = async (currentUser) => {
+    try {
+      const response = await fetch(API_URL, {
+        headers: await getHeaders(currentUser),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not load activities");
+      }
+
+      setActivities(data.activities || []);
+    } catch (error) {
+      console.error("Load activities error:", error);
+      alert(error.message || "Could not load activity controls.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
-        loadActivities(currentUser.uid);
+        loadActivities(currentUser);
       } else {
+        setUser(null);
         router.replace("/sign-in");
       }
     });
@@ -45,28 +70,11 @@ export default function DailyActivityControlsPage() {
     return () => unsubscribe();
   }, [router]);
 
-  const loadActivities = async (uid) => {
-    try {
-      const snapshot = await getDocs(
-        collection(db, "users", uid, "dailyActivityControls")
-      );
-
-      setActivities(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
-      );
-    } catch (error) {
-      console.error(error);
-      alert("Could not load activity controls.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -81,34 +89,34 @@ export default function DailyActivityControlsPage() {
         completedToday: Number(form.completedToday),
       };
 
-      if (editingId) {
-        await updateDoc(
-          doc(db, "users", user.uid, "dailyActivityControls", editingId),
-          {
-            ...activityData,
-            updatedAt: serverTimestamp(),
-          }
-        );
+      const response = await fetch(
+        editingId ? `${API_URL}/${editingId}` : API_URL,
+        {
+          method: editingId ? "PUT" : "POST",
+          headers: await getHeaders(user),
+          body: JSON.stringify(activityData),
+        }
+      );
 
-        alert("Activity control updated successfully!");
-      } else {
-        await addDoc(
-          collection(db, "users", user.uid, "dailyActivityControls"),
-          {
-            ...activityData,
-            createdAt: serverTimestamp(),
-          }
-        );
+      const data = await response.json();
 
-        alert("Activity control saved successfully!");
+      if (!response.ok) {
+        throw new Error(data.message || "Something went wrong");
       }
+
+      alert(
+        editingId
+          ? "Activity updated successfully!"
+          : "Activity saved successfully!"
+      );
 
       setForm(initialForm);
       setEditingId(null);
-      await loadActivities(user.uid);
+
+      await loadActivities(user);
     } catch (error) {
-      console.error(error);
-      alert("Something went wrong. Please try again.");
+      console.error("Save activity error:", error);
+      alert(error.message || "Something went wrong. Please try again.");
     }
   };
 
@@ -128,18 +136,27 @@ export default function DailyActivityControlsPage() {
   const handleDelete = async (id) => {
     if (!user) return;
 
-    if (!confirm("Are you sure you want to delete this activity?")) return;
+    if (!confirm("Are you sure you want to delete this activity?")) {
+      return;
+    }
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "dailyActivityControls", id)
-      );
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+        headers: await getHeaders(user),
+      });
 
-      await loadActivities(user.uid);
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not delete activity");
+      }
+
+      await loadActivities(user);
       alert("Activity deleted successfully!");
     } catch (error) {
-      console.error(error);
-      alert("Could not delete activity.");
+      console.error("Delete activity error:", error);
+      alert(error.message || "Could not delete activity.");
     }
   };
 
@@ -294,9 +311,11 @@ export default function DailyActivityControlsPage() {
                   <p>
                     Daily Limit: <strong>{activity.dailyLimit}</strong>
                   </p>
+
                   <p>
                     Completed Today: <strong>{activity.completedToday}</strong>
                   </p>
+
                   <p>
                     Remaining:{" "}
                     <strong>
@@ -307,6 +326,7 @@ export default function DailyActivityControlsPage() {
                       )}
                     </strong>
                   </p>
+
                   <p>Notes: {activity.notes || "No notes"}</p>
                 </div>
 

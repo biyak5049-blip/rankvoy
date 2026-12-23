@@ -3,18 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  addDoc,
-  collection,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-} from "firebase/firestore";
-
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
+
+const API_URL = "http://localhost:5000/api/templates";
 
 export default function EmailTemplatesPage() {
   const router = useRouter();
@@ -26,106 +18,157 @@ export default function EmailTemplatesPage() {
   const [message, setMessage] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
+  // Firebase authentication token
+  const getAuthHeaders = async (currentUser) => {
+    const token = await currentUser.getIdToken();
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  // Load templates from Express backend
+  const loadTemplates = async (currentUser) => {
+    try {
+      const headers = await getAuthHeaders(currentUser);
+
+      const response = await fetch(API_URL, {
+        method: "GET",
+        headers,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load templates");
+      }
+
+      setTemplates(data.templates || []);
+    } catch (error) {
+      console.error("Load templates error:", error);
+      setError(error.message || "Could not load templates.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Authentication check
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
+        setLoading(false);
         router.replace("/sign-in");
         return;
       }
 
       setUser(currentUser);
-      await loadTemplates(currentUser.uid);
-      setLoading(false);
+      await loadTemplates(currentUser);
     });
 
     return () => unsubscribe();
   }, [router]);
 
-  async function loadTemplates(uid) {
-    try {
-      const templatesRef = collection(
-        db,
-        "users",
-        uid,
-        "emailTemplates"
-      );
+  // Reset form
+  const resetForm = () => {
+    setTemplateName("");
+    setSubject("");
+    setMessage("");
+    setEditingId(null);
+    setError("");
+  };
 
-      const snapshot = await getDocs(templatesRef);
-
-      setTemplates(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
-      );
-    } catch (error) {
-      console.error("Error loading templates:", error);
-      alert("Could not load templates.");
-    }
-  }
-
-  async function handleSave(e) {
+  // Create or update template
+  const handleSave = async (e) => {
     e.preventDefault();
 
     if (!user) return;
 
-    if (!templateName.trim() || !subject.trim() || !message.trim()) {
-      alert("Please fill in all fields.");
+    if (
+      !templateName.trim() ||
+      !subject.trim() ||
+      !message.trim()
+    ) {
+      setError("Please fill in all fields.");
       return;
     }
 
+    setSaving(true);
+    setError("");
+
     try {
-      const templatesRef = collection(
-        db,
-        "users",
-        user.uid,
-        "emailTemplates"
+      const headers = await getAuthHeaders(user);
+
+      const templateData = {
+        templateName: templateName.trim(),
+        subject: subject.trim(),
+        message: message.trim(),
+      };
+
+      const isEditing = Boolean(editingId);
+
+      const response = await fetch(
+        isEditing ? `${API_URL}/${editingId}` : API_URL,
+        {
+          method: isEditing ? "PUT" : "POST",
+          headers,
+          body: JSON.stringify(templateData),
+        }
       );
 
-      if (editingId) {
-        await updateDoc(
-          doc(db, "users", user.uid, "emailTemplates", editingId),
-          {
-            templateName,
-            subject,
-            message,
-            updatedAt: serverTimestamp(),
-          }
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save template");
+      }
+
+      if (isEditing) {
+        setTemplates((previous) =>
+          previous.map((template) =>
+            template.id === editingId
+              ? { ...template, ...data.template }
+              : template
+          )
         );
 
         alert("Template updated successfully!");
       } else {
-        await addDoc(templatesRef, {
-          templateName,
-          subject,
-          message,
-          createdAt: serverTimestamp(),
-        });
+        setTemplates((previous) => [
+          data.template,
+          ...previous,
+        ]);
 
         alert("Template saved successfully!");
       }
 
-      setTemplateName("");
-      setSubject("");
-      setMessage("");
-      setEditingId(null);
-
-      await loadTemplates(user.uid);
+      resetForm();
     } catch (error) {
-      console.error("Error saving template:", error);
-      alert("Could not save template.");
+      console.error("Save template error:", error);
+      setError(error.message || "Could not save template.");
+    } finally {
+      setSaving(false);
     }
-  }
+  };
 
-  function handleEdit(template) {
+  // Edit template
+  const handleEdit = (template) => {
     setEditingId(template.id);
     setTemplateName(template.templateName || "");
     setSubject(template.subject || "");
     setMessage(template.message || "");
-  }
+    setError("");
 
-  async function handleDelete(id) {
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  // Delete template
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this template?"
     );
@@ -133,17 +176,35 @@ export default function EmailTemplatesPage() {
     if (!confirmed || !user) return;
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "emailTemplates", id)
+      setError("");
+
+      const headers = await getAuthHeaders(user);
+
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+        headers,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to delete template");
+      }
+
+      setTemplates((previous) =>
+        previous.filter((template) => template.id !== id)
       );
 
-      await loadTemplates(user.uid);
+      if (editingId === id) {
+        resetForm();
+      }
+
       alert("Template deleted successfully!");
     } catch (error) {
-      console.error("Error deleting template:", error);
-      alert("Could not delete template.");
+      console.error("Delete template error:", error);
+      setError(error.message || "Could not delete template.");
     }
-  }
+  };
 
   if (loading) {
     return (
@@ -185,6 +246,7 @@ export default function EmailTemplatesPage() {
               <label className="block font-medium mb-2">
                 Template Name
               </label>
+
               <input
                 type="text"
                 value={templateName}
@@ -199,6 +261,7 @@ export default function EmailTemplatesPage() {
               <label className="block font-medium mb-2">
                 Email Subject
               </label>
+
               <input
                 type="text"
                 value={subject}
@@ -213,6 +276,7 @@ export default function EmailTemplatesPage() {
               <label className="block font-medium mb-2">
                 Email Message
               </label>
+
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -223,30 +287,37 @@ export default function EmailTemplatesPage() {
               />
             </div>
 
+            {error && (
+              <p className="text-sm text-red-600">
+                {error}
+              </p>
+            )}
+
             <div className="flex flex-wrap gap-3">
+
               <button
                 type="submit"
-                className="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700"
+                disabled={saving}
+                className="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
               >
-                {editingId ? "Update Template" : "Save Template"}
+                {saving
+                  ? "Saving..."
+                  : editingId
+                    ? "Update Template"
+                    : "Save Template"}
               </button>
 
               {editingId && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditingId(null);
-                    setTemplateName("");
-                    setSubject("");
-                    setMessage("");
-                  }}
+                  onClick={resetForm}
                   className="bg-gray-200 px-6 py-3 rounded-lg"
                 >
                   Cancel
                 </button>
               )}
-            </div>
 
+            </div>
           </form>
         </div>
 
@@ -261,6 +332,7 @@ export default function EmailTemplatesPage() {
             </div>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
+
               {templates.map((template) => (
                 <div
                   key={template.id}
@@ -279,6 +351,7 @@ export default function EmailTemplatesPage() {
                   </p>
 
                   <div className="flex gap-3 mt-5">
+
                     <button
                       onClick={() => handleEdit(template)}
                       className="bg-blue-100 text-blue-700 px-4 py-2 rounded-lg"
@@ -292,9 +365,11 @@ export default function EmailTemplatesPage() {
                     >
                       Delete
                     </button>
+
                   </div>
                 </div>
               ))}
+
             </div>
           )}
         </div>

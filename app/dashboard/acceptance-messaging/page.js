@@ -4,17 +4,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  doc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-} from "firebase/firestore";
 
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/acceptance-messaging";
 
 export default function AcceptanceMessagingPage() {
   const router = useRouter();
@@ -34,29 +27,52 @@ export default function AcceptanceMessagingPage() {
     notes: "",
   });
 
+  // Get Firebase ID token and send authenticated API request
+  const apiRequest = async (currentUser, endpoint = "", options = {}) => {
+    const token = await currentUser.getIdToken();
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Something went wrong.");
+    }
+
+    return data;
+  };
+
+  // Load records from Express backend
+  const loadRecords = async (currentUser) => {
+    const data = await apiRequest(currentUser);
+
+    setRecords(data.records || []);
+  };
+
+  // Firebase authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
+        setUser(null);
         router.replace("/sign-in");
+        setLoading(false);
         return;
       }
 
       setUser(currentUser);
 
       try {
-        const snapshot = await getDocs(
-          collection(db, "users", currentUser.uid, "acceptanceMessaging")
-        );
-
-        setRecords(
-          snapshot.docs.map((item) => ({
-            id: item.id,
-            ...item.data(),
-          }))
-        );
+        await loadRecords(currentUser);
       } catch (error) {
-        console.error(error);
-        setMessage("Could not load records.");
+        console.error("Load records error:", error);
+        setMessage(error.message || "Could not load records.");
       } finally {
         setLoading(false);
       }
@@ -66,7 +82,10 @@ export default function AcceptanceMessagingPage() {
   }, [router]);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const resetForm = () => {
@@ -77,9 +96,11 @@ export default function AcceptanceMessagingPage() {
       messageDraft: "",
       notes: "",
     });
+
     setEditingId(null);
   };
 
+  // Create or update record
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -89,56 +110,33 @@ export default function AcceptanceMessagingPage() {
     setMessage("");
 
     try {
-      const recordData = {
-        ...form,
-        updatedAt: serverTimestamp(),
-      };
-
       if (editingId) {
-        await updateDoc(
-          doc(
-            db,
-            "users",
-            user.uid,
-            "acceptanceMessaging",
-            editingId
-          ),
-          recordData
-        );
+        await apiRequest(user, `/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(form),
+        });
 
         setMessage("Record updated successfully!");
       } else {
-        await addDoc(
-          collection(db, "users", user.uid, "acceptanceMessaging"),
-          {
-            ...recordData,
-            createdAt: serverTimestamp(),
-          }
-        );
+        await apiRequest(user, "", {
+          method: "POST",
+          body: JSON.stringify(form),
+        });
 
         setMessage("Record saved successfully!");
       }
 
-      const snapshot = await getDocs(
-        collection(db, "users", user.uid, "acceptanceMessaging")
-      );
-
-      setRecords(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
-      );
-
+      await loadRecords(user);
       resetForm();
     } catch (error) {
-      console.error(error);
-      setMessage("Something went wrong. Please try again.");
+      console.error("Save record error:", error);
+      setMessage(error.message || "Something went wrong. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
+  // Edit record
   const handleEdit = (record) => {
     setForm({
       name: record.name || "",
@@ -150,9 +148,14 @@ export default function AcceptanceMessagingPage() {
 
     setEditingId(record.id);
     setMessage("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
+  // Delete record
   const handleDelete = async (id) => {
     if (!user) return;
 
@@ -161,20 +164,22 @@ export default function AcceptanceMessagingPage() {
     }
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "acceptanceMessaging", id)
-      );
+      await apiRequest(user, `/${id}`, {
+        method: "DELETE",
+      });
 
       setRecords((previous) =>
         previous.filter((record) => record.id !== id)
       );
 
-      if (editingId === id) resetForm();
+      if (editingId === id) {
+        resetForm();
+      }
 
       setMessage("Record deleted successfully!");
     } catch (error) {
-      console.error(error);
-      setMessage("Could not delete record.");
+      console.error("Delete record error:", error);
+      setMessage(error.message || "Could not delete record.");
     }
   };
 
@@ -194,6 +199,7 @@ export default function AcceptanceMessagingPage() {
           <h1 className="text-3xl font-bold text-gray-900">
             Acceptance-Aware Messaging
           </h1>
+
           <p className="text-gray-600 mt-2">
             Track connection requests and prepare messages based on their status.
           </p>
@@ -210,6 +216,7 @@ export default function AcceptanceMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Person Name
               </label>
+
               <input
                 name="name"
                 value={form.name}
@@ -224,6 +231,7 @@ export default function AcceptanceMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 LinkedIn Profile URL
               </label>
+
               <input
                 type="url"
                 name="profileUrl"
@@ -239,6 +247,7 @@ export default function AcceptanceMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Connection Request Status
               </label>
+
               <select
                 name="connectionStatus"
                 value={form.connectionStatus}
@@ -255,6 +264,7 @@ export default function AcceptanceMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Message Draft
               </label>
+
               <textarea
                 name="messageDraft"
                 value={form.messageDraft}
@@ -269,6 +279,7 @@ export default function AcceptanceMessagingPage() {
               <label className="block text-sm font-medium mb-2">
                 Notes
               </label>
+
               <textarea
                 name="notes"
                 value={form.notes}
@@ -306,7 +317,9 @@ export default function AcceptanceMessagingPage() {
           </form>
 
           {message && (
-            <p className="mt-4 text-sm text-indigo-700">{message}</p>
+            <p className="mt-4 text-sm text-indigo-700">
+              {message}
+            </p>
           )}
         </section>
 
@@ -349,7 +362,10 @@ export default function AcceptanceMessagingPage() {
                   </p>
 
                   <div className="mt-3">
-                    <p className="text-sm font-medium">Message Draft:</p>
+                    <p className="text-sm font-medium">
+                      Message Draft:
+                    </p>
+
                     <p className="text-sm text-gray-600 whitespace-pre-wrap mt-1">
                       {record.messageDraft || "No message draft"}
                     </p>

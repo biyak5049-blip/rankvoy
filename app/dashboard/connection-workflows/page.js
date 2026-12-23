@@ -4,17 +4,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  doc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-} from "firebase/firestore";
 
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/connection-workflows";
 
 export default function ConnectionWorkflowsPage() {
   const router = useRouter();
@@ -26,39 +19,55 @@ export default function ConnectionWorkflowsPage() {
   const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("");
 
-  const [form, setForm] = useState({
+  const initialForm = {
     name: "",
     targetAudience: "",
     connectionGoal: "",
     notes: "",
     status: "Draft",
-  });
+  };
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (!currentUser) {
-        router.replace("/sign-in");
-        return;
+  const [form, setForm] = useState(initialForm);
+
+  const getHeaders = async (currentUser) => {
+    const token = await currentUser.getIdToken();
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  const loadWorkflows = async (currentUser) => {
+    try {
+      const response = await fetch(API_URL, {
+        method: "GET",
+        headers: await getHeaders(currentUser),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not load workflows");
       }
 
-      setUser(currentUser);
+      setWorkflows(data.workflows || []);
+    } catch (error) {
+      console.error("Load workflows error:", error);
+      setMessage(error.message || "Could not load workflows.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-      try {
-        const snapshot = await getDocs(
-          collection(db, "users", currentUser.uid, "connectionWorkflows")
-        );
-
-        setWorkflows(
-          snapshot.docs.map((item) => ({
-            id: item.id,
-            ...item.data(),
-          }))
-        );
-      } catch (error) {
-        console.error(error);
-        setMessage("Could not load workflows. Please try again.");
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (currentUser) {
+        setUser(currentUser);
+        loadWorkflows(currentUser);
+      } else {
+        setUser(null);
+        router.replace("/sign-in");
       }
     });
 
@@ -66,17 +75,14 @@ export default function ConnectionWorkflowsPage() {
   }, [router]);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const resetForm = () => {
-    setForm({
-      name: "",
-      targetAudience: "",
-      connectionGoal: "",
-      notes: "",
-      status: "Draft",
-    });
+    setForm(initialForm);
     setEditingId(null);
   };
 
@@ -89,51 +95,33 @@ export default function ConnectionWorkflowsPage() {
     setMessage("");
 
     try {
-      const workflowData = {
-        ...form,
-        updatedAt: serverTimestamp(),
-      };
-
-      if (editingId) {
-        await updateDoc(
-          doc(
-            db,
-            "users",
-            user.uid,
-            "connectionWorkflows",
-            editingId
-          ),
-          workflowData
-        );
-
-        setMessage("Workflow updated successfully!");
-      } else {
-        await addDoc(
-          collection(db, "users", user.uid, "connectionWorkflows"),
-          {
-            ...workflowData,
-            createdAt: serverTimestamp(),
-          }
-        );
-
-        setMessage("Workflow saved successfully!");
-      }
-
-      const snapshot = await getDocs(
-        collection(db, "users", user.uid, "connectionWorkflows")
+      const response = await fetch(
+        editingId ? `${API_URL}/${editingId}` : API_URL,
+        {
+          method: editingId ? "PUT" : "POST",
+          headers: await getHeaders(user),
+          body: JSON.stringify(form),
+        }
       );
 
-      setWorkflows(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Something went wrong");
+      }
+
+      setMessage(
+        editingId
+          ? "Workflow updated successfully!"
+          : "Workflow saved successfully!"
       );
 
       resetForm();
+
+      await loadWorkflows(user);
     } catch (error) {
-      console.error(error);
-      setMessage("Something went wrong. Please try again.");
+      console.error("Save workflow error:", error);
+      setMessage(error.message || "Something went wrong.");
     } finally {
       setSaving(false);
     }
@@ -150,7 +138,11 @@ export default function ConnectionWorkflowsPage() {
 
     setEditingId(workflow.id);
     setMessage("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   const handleDelete = async (id) => {
@@ -163,20 +155,27 @@ export default function ConnectionWorkflowsPage() {
     if (!confirmed) return;
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "connectionWorkflows", id)
-      );
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+        headers: await getHeaders(user),
+      });
 
-      setWorkflows((previous) =>
-        previous.filter((workflow) => workflow.id !== id)
-      );
+      const data = await response.json();
 
-      if (editingId === id) resetForm();
+      if (!response.ok) {
+        throw new Error(data.message || "Could not delete workflow");
+      }
+
+      if (editingId === id) {
+        resetForm();
+      }
+
+      await loadWorkflows(user);
 
       setMessage("Workflow deleted successfully!");
     } catch (error) {
-      console.error(error);
-      setMessage("Could not delete workflow.");
+      console.error("Delete workflow error:", error);
+      setMessage(error.message || "Could not delete workflow.");
     }
   };
 
@@ -191,10 +190,12 @@ export default function ConnectionWorkflowsPage() {
   return (
     <main className="min-h-screen bg-gray-50 p-6 md:p-10">
       <div className="max-w-5xl mx-auto">
+
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">
             Connection Workflows
           </h1>
+
           <p className="text-gray-600 mt-2">
             Create and manage your LinkedIn connection workflow plans.
           </p>
@@ -206,10 +207,12 @@ export default function ConnectionWorkflowsPage() {
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+
             <div>
               <label className="block text-sm font-medium mb-2">
                 Workflow Name
               </label>
+
               <input
                 name="name"
                 value={form.name}
@@ -224,6 +227,7 @@ export default function ConnectionWorkflowsPage() {
               <label className="block text-sm font-medium mb-2">
                 Target Audience
               </label>
+
               <input
                 name="targetAudience"
                 value={form.targetAudience}
@@ -238,6 +242,7 @@ export default function ConnectionWorkflowsPage() {
               <label className="block text-sm font-medium mb-2">
                 Connection Goal
               </label>
+
               <input
                 name="connectionGoal"
                 value={form.connectionGoal}
@@ -252,6 +257,7 @@ export default function ConnectionWorkflowsPage() {
               <label className="block text-sm font-medium mb-2">
                 Workflow Notes
               </label>
+
               <textarea
                 name="notes"
                 value={form.notes}
@@ -266,6 +272,7 @@ export default function ConnectionWorkflowsPage() {
               <label className="block text-sm font-medium mb-2">
                 Status
               </label>
+
               <select
                 name="status"
                 value={form.status}
@@ -304,7 +311,9 @@ export default function ConnectionWorkflowsPage() {
           </form>
 
           {message && (
-            <p className="mt-4 text-sm text-indigo-700">{message}</p>
+            <p className="mt-4 text-sm text-indigo-700">
+              {message}
+            </p>
           )}
         </section>
 
@@ -319,6 +328,7 @@ export default function ConnectionWorkflowsPage() {
             </div>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
+
               {workflows.map((workflow) => (
                 <div
                   key={workflow.id}
@@ -363,9 +373,11 @@ export default function ConnectionWorkflowsPage() {
                   </div>
                 </div>
               ))}
+
             </div>
           )}
         </section>
+
       </div>
     </main>
   );

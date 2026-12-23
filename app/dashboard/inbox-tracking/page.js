@@ -1,18 +1,12 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-} from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/inbox-tracking";
 
 export default function InboxTrackingPage() {
   const router = useRouter();
@@ -30,12 +24,58 @@ export default function InboxTrackingPage() {
     replyStatus: "Unread",
   });
 
+  const apiRequest = async (currentUser, endpoint = "", options = {}) => {
+    const token = await currentUser.getIdToken();
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const responseText = await response.text();
+
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        `Server returned an invalid response (${response.status}). Check the backend API URL and route.`
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(data.message || "API request failed");
+    }
+
+    return data;
+  };
+
+  const loadMessages = async (currentUser) => {
+    try {
+      const data = await apiRequest(currentUser);
+
+      setMessages(data.messages || []);
+    } catch (error) {
+      console.error("Error loading messages:", error);
+      alert(error.message || "Could not load messages.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
-        loadMessages(currentUser.uid);
+        loadMessages(currentUser);
       } else {
+        setUser(null);
+        setLoading(false);
         router.replace("/sign-in");
       }
     });
@@ -43,28 +83,11 @@ export default function InboxTrackingPage() {
     return () => unsubscribe();
   }, [router]);
 
-  const loadMessages = async (uid) => {
-    try {
-      const snapshot = await getDocs(
-        collection(db, "users", uid, "inboxTracking")
-      );
-
-      setMessages(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
-      );
-    } catch (error) {
-      console.error("Error loading messages:", error);
-      alert("Could not load messages.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -74,30 +97,26 @@ export default function InboxTrackingPage() {
 
     try {
       if (editingId) {
-        await updateDoc(
-          doc(db, "users", user.uid, "inboxTracking", editingId),
-          {
-            ...form,
-            updatedAt: serverTimestamp(),
-          }
-        );
+        await apiRequest(user, `/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(form),
+        });
+
         alert("Message updated successfully!");
       } else {
-        await addDoc(
-          collection(db, "users", user.uid, "inboxTracking"),
-          {
-            ...form,
-            createdAt: serverTimestamp(),
-          }
-        );
+        await apiRequest(user, "", {
+          method: "POST",
+          body: JSON.stringify(form),
+        });
+
         alert("Message saved successfully!");
       }
 
       resetForm();
-      await loadMessages(user.uid);
+      await loadMessages(user);
     } catch (error) {
       console.error("Error saving message:", error);
-      alert("Something went wrong. Please try again.");
+      alert(error.message || "Something went wrong. Please try again.");
     }
   };
 
@@ -111,24 +130,30 @@ export default function InboxTrackingPage() {
     });
 
     setEditingId(message.id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   const handleDelete = async (id) => {
     if (!user) return;
 
-    if (!confirm("Are you sure you want to delete this message?")) return;
+    if (!confirm("Are you sure you want to delete this message?")) {
+      return;
+    }
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "inboxTracking", id)
-      );
+      await apiRequest(user, `/${id}`, {
+        method: "DELETE",
+      });
 
-      await loadMessages(user.uid);
+      await loadMessages(user);
       alert("Message deleted successfully!");
     } catch (error) {
       console.error("Error deleting message:", error);
-      alert("Could not delete message.");
+      alert(error.message || "Could not delete message.");
     }
   };
 
@@ -140,6 +165,7 @@ export default function InboxTrackingPage() {
       replyDraft: "",
       replyStatus: "Unread",
     });
+
     setEditingId(null);
   };
 
@@ -276,6 +302,7 @@ export default function InboxTrackingPage() {
 
                 <div className="mt-5 flex gap-3">
                   <button
+                    type="button"
                     onClick={() => handleEdit(message)}
                     className="rounded-lg bg-blue-600 px-4 py-2 text-white"
                   >
@@ -283,6 +310,7 @@ export default function InboxTrackingPage() {
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDelete(message.id)}
                     className="rounded-lg bg-red-600 px-4 py-2 text-white"
                   >

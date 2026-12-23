@@ -1,18 +1,12 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-} from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+
+const API_URL = "http://localhost:5000/api/campaign-analytics";
 
 export default function CampaignAnalyticsPage() {
   const router = useRouter();
@@ -35,12 +29,57 @@ export default function CampaignAnalyticsPage() {
 
   const [form, setForm] = useState(initialForm);
 
+  const apiRequest = async (currentUser, endpoint = "", options = {}) => {
+    const token = await currentUser.getIdToken();
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const responseText = await response.text();
+
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        `Invalid server response (${response.status}). Check backend API URL and route.`
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(data.message || "API request failed");
+    }
+
+    return data;
+  };
+
+  const loadCampaigns = async (currentUser) => {
+    try {
+      const data = await apiRequest(currentUser);
+      setCampaigns(data.campaigns || []);
+    } catch (error) {
+      console.error("Load campaigns error:", error);
+      alert(error.message || "Could not load campaign analytics.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
-        loadCampaigns(currentUser.uid);
+        loadCampaigns(currentUser);
       } else {
+        setUser(null);
+        setLoading(false);
         router.replace("/sign-in");
       }
     });
@@ -48,32 +87,16 @@ export default function CampaignAnalyticsPage() {
     return () => unsubscribe();
   }, [router]);
 
-  const loadCampaigns = async (uid) => {
-    try {
-      const snapshot = await getDocs(
-        collection(db, "users", uid, "campaignAnalytics")
-      );
-
-      setCampaigns(
-        snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }))
-      );
-    } catch (error) {
-      console.error(error);
-      alert("Could not load campaign analytics.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     if (!user) return;
 
     try {
@@ -87,31 +110,27 @@ export default function CampaignAnalyticsPage() {
       };
 
       if (editingId) {
-        await updateDoc(
-          doc(db, "users", user.uid, "campaignAnalytics", editingId),
-          {
-            ...campaignData,
-            updatedAt: serverTimestamp(),
-          }
-        );
+        await apiRequest(user, `/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(campaignData),
+        });
+
         alert("Campaign updated successfully!");
       } else {
-        await addDoc(
-          collection(db, "users", user.uid, "campaignAnalytics"),
-          {
-            ...campaignData,
-            createdAt: serverTimestamp(),
-          }
-        );
+        await apiRequest(user, "", {
+          method: "POST",
+          body: JSON.stringify(campaignData),
+        });
+
         alert("Campaign saved successfully!");
       }
 
       setForm(initialForm);
       setEditingId(null);
-      await loadCampaigns(user.uid);
+      await loadCampaigns(user);
     } catch (error) {
-      console.error(error);
-      alert("Something went wrong. Please try again.");
+      console.error("Save campaign error:", error);
+      alert(error.message || "Something went wrong. Please try again.");
     }
   };
 
@@ -134,18 +153,20 @@ export default function CampaignAnalyticsPage() {
   const handleDelete = async (id) => {
     if (!user) return;
 
-    if (!confirm("Are you sure you want to delete this campaign?")) return;
+    if (!confirm("Are you sure you want to delete this campaign?")) {
+      return;
+    }
 
     try {
-      await deleteDoc(
-        doc(db, "users", user.uid, "campaignAnalytics", id)
-      );
+      await apiRequest(user, `/${id}`, {
+        method: "DELETE",
+      });
 
-      await loadCampaigns(user.uid);
+      await loadCampaigns(user);
       alert("Campaign deleted successfully!");
     } catch (error) {
-      console.error(error);
-      alert("Could not delete campaign.");
+      console.error("Delete campaign error:", error);
+      alert(error.message || "Could not delete campaign.");
     }
   };
 
@@ -329,6 +350,7 @@ export default function CampaignAnalyticsPage() {
                   <h3 className="text-lg font-semibold">
                     {campaign.campaignName}
                   </h3>
+
                   <span className="rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-700">
                     {campaign.status}
                   </span>
@@ -348,6 +370,7 @@ export default function CampaignAnalyticsPage() {
 
                 <div className="mt-5 flex gap-3">
                   <button
+                    type="button"
                     onClick={() => handleEdit(campaign)}
                     className="rounded-lg bg-blue-600 px-4 py-2 text-white"
                   >
@@ -355,6 +378,7 @@ export default function CampaignAnalyticsPage() {
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDelete(campaign.id)}
                     className="rounded-lg bg-red-600 px-4 py-2 text-white"
                   >

@@ -4,16 +4,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  serverTimestamp,
-  updateDoc,
-} from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
+
+const API_URL = "http://localhost:5000/api/campaigns";
 
 export default function CampaignsPage() {
   const router = useRouter();
@@ -29,42 +22,58 @@ export default function CampaignsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // Get Firebase authentication token
+  const getAuthHeaders = async (currentUser) => {
+    const token = await currentUser.getIdToken();
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  // Load campaigns from backend
+  const loadCampaigns = async (currentUser) => {
+    try {
+      const headers = await getAuthHeaders(currentUser);
+
+      const response = await fetch(API_URL, {
+        method: "GET",
+        headers,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load campaigns");
+      }
+
+      setCampaigns(data.campaigns || []);
+    } catch (err) {
+      console.error("Load campaigns error:", err);
+      setError(err.message || "Unable to load campaigns.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Check authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
         router.replace("/sign-in");
+        setLoading(false);
         return;
       }
 
       setUser(currentUser);
-
-      try {
-        const campaignsRef = collection(
-          db,
-          "users",
-          currentUser.uid,
-          "emailCampaigns"
-        );
-
-        const snapshot = await getDocs(campaignsRef);
-
-        setCampaigns(
-          snapshot.docs.map((item) => ({
-            id: item.id,
-            ...item.data(),
-          }))
-        );
-      } catch (err) {
-        console.error(err);
-        setError("Unable to load campaigns.");
-      } finally {
-        setLoading(false);
-      }
+      await loadCampaigns(currentUser);
     });
 
     return () => unsubscribe();
   }, [router]);
 
+  // Reset form
   const resetForm = () => {
     setCampaignName("");
     setRecipientEmail("");
@@ -74,6 +83,7 @@ export default function CampaignsPage() {
     setError("");
   };
 
+  // Create or update campaign
   const handleSaveCampaign = async (e) => {
     e.preventDefault();
 
@@ -93,6 +103,8 @@ export default function CampaignsPage() {
     setError("");
 
     try {
+      const headers = await getAuthHeaders(user);
+
       const campaignData = {
         campaignName: campaignName.trim(),
         recipientEmail: recipientEmail.trim(),
@@ -100,44 +112,34 @@ export default function CampaignsPage() {
         message: message.trim(),
       };
 
-      if (editingId) {
-        const campaignRef = doc(
-          db,
-          "users",
-          user.uid,
-          "emailCampaigns",
-          editingId
-        );
+      const isEditing = Boolean(editingId);
 
-        await updateDoc(campaignRef, campaignData);
+      const response = await fetch(
+        isEditing ? `${API_URL}/${editingId}` : API_URL,
+        {
+          method: isEditing ? "PUT" : "POST",
+          headers,
+          body: JSON.stringify(campaignData),
+        }
+      );
 
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to save campaign");
+      }
+
+      if (isEditing) {
         setCampaigns((previous) =>
           previous.map((campaign) =>
             campaign.id === editingId
-              ? { ...campaign, ...campaignData }
+              ? { ...campaign, ...data.campaign }
               : campaign
           )
         );
       } else {
-        const campaignsRef = collection(
-          db,
-          "users",
-          user.uid,
-          "emailCampaigns"
-        );
-
-        const docRef = await addDoc(campaignsRef, {
-          ...campaignData,
-          status: "Draft",
-          createdAt: serverTimestamp(),
-        });
-
         setCampaigns((previous) => [
-          {
-            id: docRef.id,
-            ...campaignData,
-            status: "Draft",
-          },
+          data.campaign,
           ...previous,
         ]);
       }
@@ -145,12 +147,13 @@ export default function CampaignsPage() {
       resetForm();
     } catch (err) {
       console.error("Campaign save error:", err);
-      setError("Unable to save campaign. Please try again.");
+      setError(err.message || "Unable to save campaign.");
     } finally {
       setSaving(false);
     }
   };
 
+  // Edit campaign
   const handleEdit = (campaign) => {
     setEditingId(campaign.id);
     setCampaignName(campaign.campaignName || "");
@@ -159,9 +162,13 @@ export default function CampaignsPage() {
     setMessage(campaign.message || "");
     setError("");
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
+  // Delete campaign
   const handleDelete = async (campaignId) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this campaign?"
@@ -170,15 +177,20 @@ export default function CampaignsPage() {
     if (!confirmed || !user) return;
 
     try {
-      const campaignRef = doc(
-        db,
-        "users",
-        user.uid,
-        "emailCampaigns",
-        campaignId
-      );
+      setError("");
 
-      await deleteDoc(campaignRef);
+      const headers = await getAuthHeaders(user);
+
+      const response = await fetch(`${API_URL}/${campaignId}`, {
+        method: "DELETE",
+        headers,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to delete campaign");
+      }
 
       setCampaigns((previous) =>
         previous.filter((campaign) => campaign.id !== campaignId)
@@ -189,7 +201,7 @@ export default function CampaignsPage() {
       }
     } catch (err) {
       console.error("Delete error:", err);
-      setError("Unable to delete campaign.");
+      setError(err.message || "Unable to delete campaign.");
     }
   };
 
@@ -200,10 +212,12 @@ export default function CampaignsPage() {
   return (
     <main className="min-h-screen bg-gray-50 p-6 md:p-10">
       <div className="mx-auto max-w-5xl">
+
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">
             Email Campaign Builder
           </h1>
+
           <p className="mt-2 text-gray-600">
             Create and manage your email campaigns.
           </p>
@@ -215,10 +229,12 @@ export default function CampaignsPage() {
           </h2>
 
           <form onSubmit={handleSaveCampaign} className="space-y-5">
+
             <div>
               <label className="mb-2 block font-medium">
                 Campaign Name
               </label>
+
               <input
                 type="text"
                 value={campaignName}
@@ -233,6 +249,7 @@ export default function CampaignsPage() {
               <label className="mb-2 block font-medium">
                 Recipient Email
               </label>
+
               <input
                 type="email"
                 value={recipientEmail}
@@ -247,6 +264,7 @@ export default function CampaignsPage() {
               <label className="mb-2 block font-medium">
                 Email Subject
               </label>
+
               <input
                 type="text"
                 value={subject}
@@ -261,6 +279,7 @@ export default function CampaignsPage() {
               <label className="mb-2 block font-medium">
                 Email Message
               </label>
+
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -272,10 +291,13 @@ export default function CampaignsPage() {
             </div>
 
             {error && (
-              <p className="text-sm text-red-600">{error}</p>
+              <p className="text-sm text-red-600">
+                {error}
+              </p>
             )}
 
             <div className="flex flex-wrap gap-3">
+
               <button
                 type="submit"
                 disabled={saving}
@@ -297,11 +319,13 @@ export default function CampaignsPage() {
                   Cancel
                 </button>
               )}
+
             </div>
           </form>
         </div>
 
         <div className="mt-8 rounded-xl border bg-white p-6 shadow-sm">
+
           <h2 className="mb-5 text-xl font-semibold text-gray-900">
             Saved Campaigns
           </h2>
@@ -312,9 +336,15 @@ export default function CampaignsPage() {
             </p>
           ) : (
             <div className="space-y-4">
+
               {campaigns.map((campaign) => (
-                <div key={campaign.id} className="rounded-lg border p-4">
+                <div
+                  key={campaign.id}
+                  className="rounded-lg border p-4"
+                >
+
                   <div className="flex flex-wrap items-center justify-between gap-3">
+
                     <h3 className="font-semibold text-gray-900">
                       {campaign.campaignName}
                     </h3>
@@ -322,6 +352,7 @@ export default function CampaignsPage() {
                     <span className="rounded-full bg-yellow-100 px-3 py-1 text-sm text-yellow-800">
                       {campaign.status || "Draft"}
                     </span>
+
                   </div>
 
                   <p className="mt-2 text-sm text-gray-600">
@@ -337,6 +368,7 @@ export default function CampaignsPage() {
                   </p>
 
                   <div className="mt-4 flex gap-3">
+
                     <button
                       type="button"
                       onClick={() => handleEdit(campaign)}
@@ -352,11 +384,14 @@ export default function CampaignsPage() {
                     >
                       Delete
                     </button>
+
                   </div>
                 </div>
               ))}
+
             </div>
           )}
+
         </div>
       </div>
     </main>
